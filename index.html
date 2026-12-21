@@ -97,6 +97,18 @@
   input[type=number]{-moz-appearance:textfield;}
 
 
+  /* ---------- quick entry ---------- */
+  .qlabel{display:block;font-size:15px;font-weight:800;color:var(--ink-soft);}
+  input.quick{
+    display:block;width:100%;margin-top:6px;height:62px;
+    border:2px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);
+    font-family:inherit;font-size:26px;font-weight:800;letter-spacing:1px;
+    font-variant-numeric:tabular-nums;text-align:center;padding:0 10px;outline:none;
+  }
+  input.quick:focus{border-color:var(--blue);box-shadow:0 0 0 3px #cfe0f8;}
+  .qhint{margin:7px 0 10px;font-size:13.5px;font-weight:600;color:#64748b;text-align:center;}
+  #pasteBox{display:none !important;}
+
   /* ---------- paste box ---------- */
   .pastehead{font-size:15px;font-weight:800;color:var(--ink-soft);margin-bottom:8px;}
   #pasteBox{
@@ -258,8 +270,10 @@
   <main>
 
     <section class="card">
-      <div class="pastehead">Rapido notification paste karo</div>
-      <textarea id="pasteBox" rows="2" placeholder="Yahan paste karo - jaise: Pickup 1.2 km, Trip 5.6 km, Fare ₹78"></textarea>
+      <label class="qlabel" for="quickBox">Jaldi bharo - pickup, trip, fare</label>
+      <input id="quickBox" class="quick" type="text" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="1.2 5.6 78">
+      <p class="qhint">Teeno number space se likho. Ya notification paste karo.</p>
+      <textarea id="pasteBox" rows="2"></textarea>
       <div class="pasterow">
         <button type="button" class="pastebtn" id="pasteBtn">📋 Clipboard se paste karo</button>
         <span class="pastemsg" id="pasteMsg"></span>
@@ -655,6 +669,34 @@
     pasteMsg.textContent = bits.join(" \u00b7 ") + " - check kar lo";
   }
 
+  var quickBox = $("quickBox");
+
+  function applyQuick(text) {
+    var parts = String(text || "").trim().split(/[\s,;\/]+/).filter(function (x) { return x.length; });
+    if (parts.length < 2) return;
+    var nums = parts.map(function (x) { return toNum(x); });
+    var p = 0, t = 0, f = 0;
+    if (parts.length >= 3) { p = nums[0]; t = nums[1]; f = nums[2]; }
+    else { t = nums[0]; f = nums[1]; }
+
+    if (p > 0) el.pickup.value = p;
+    if (t > 0) el.trip.value = t;
+    if (f > 0) el.fare.value = f;
+    update();
+
+    var bits = [];
+    if (p > 0) bits.push("Pickup " + p);
+    if (t > 0) bits.push("Trip " + t);
+    if (f > 0) bits.push("\u20b9" + Math.round(f));
+    pasteMsg.className = "pastemsg";
+    pasteMsg.textContent = bits.join(" \u00b7 ");
+  }
+
+  quickBox.addEventListener("input", function () {
+    var v = quickBox.value;
+    if (v && v.trim().length > 1) applyQuick(v);
+  });
+
   pasteBox.addEventListener("input", function () {
     var v = pasteBox.value;
     if (v && v.trim().length > 3) applyParsed(v);
@@ -719,7 +761,7 @@
   renderLog();
 
   /* expose for automated checks */
-  window.__rapido = { calcOrder: calcOrder, parseRapido: parseRapido, rupee: rupee, kmText: kmText, perKmText: perKmText, getSettings: function () { return settings; }, getLog: function () { return log; }, update: update };
+  window.__rapido = { calcOrder: calcOrder, parseRapido: parseRapido, applyQuick: applyQuick, rupee: rupee, kmText: kmText, perKmText: perKmText, getSettings: function () { return settings; }, getLog: function () { return log; }, update: update };
 })();
 </script>
 </body>
