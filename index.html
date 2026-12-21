@@ -673,8 +673,14 @@
 
     var p = 0, t = 0, f = 0, ok = false;
 
+    /* mode 0: poori notification paste ho gayi ho */
+    var fromText = parseRapido(raw);
+    if (fromText.pickup > 0 && fromText.trip > 0 && fromText.fare > 0) {
+      p = fromText.pickup; t = fromText.trip; f = fromText.fare; ok = true;
+    }
+
     /* mode 1: numbers separated by space / comma / slash / x */
-    var spaced = raw.split(/[\s,;\/|x]+/).filter(function (x) { return x.length; });
+    var spaced = ok ? [] : raw.split(/[\s,;\/|x]+/).filter(function (x) { return x.length; });
     if (spaced.length >= 2) {
       var nums = spaced.map(function (x) { return toNum(x); });
       if (spaced.length >= 3) { p = nums[0]; t = nums[1]; f = nums[2]; }
@@ -715,9 +721,6 @@
     if (f > 0) el.fare.value = f;
     update();
 
-    /* numbers mil gaye - keyboard band kar do */
-    if (document.activeElement === quickBox) quickBox.blur();
-
     var bits = [];
     if (p > 0) bits.push("Pickup " + p);
     if (t > 0) bits.push("Trip " + t);
@@ -726,38 +729,27 @@
     pasteMsg.textContent = bits.join(" \u00b7 ") + " - galat ho to neeche sudhar lo";
   }
 
+  var blurTimer = null;
+
   quickBox.addEventListener("input", function () {
     var v = quickBox.value;
     if (v && v.trim().length > 1) applyQuick(v);
+
+    /* typing rukne ke ~1 second baad keyboard band kar do, taaki fare ke
+       saare digits likhne ka time mil jaye */
+    if (blurTimer) clearTimeout(blurTimer);
+    blurTimer = setTimeout(function () {
+      if (!current) return;
+      if (document.activeElement === quickBox) quickBox.blur();
+    }, 1000);
   });
 
-  /* ---------- auto-fill from clipboard when the app opens ---------- */
-  var clipTried = false;
-
-  function fieldsEmpty() {
-    return !el.pickup.value && !el.trip.value && !el.fare.value;
-  }
-
-  function tryClipboardFill() {
-    if (clipTried) return;
-    if (!(navigator.clipboard && navigator.clipboard.readText)) return;
-    if (!fieldsEmpty()) { clipTried = true; return; }
-    clipTried = true;
-    navigator.clipboard.readText().then(function (txt) {
-      if (!txt || txt.trim().length < 4) return;
-      if (!fieldsEmpty()) return;
-      var p = parseRapido(txt);
-      var found = (p.pickup > 0 ? 1 : 0) + (p.trip > 0 ? 1 : 0) + (p.fare > 0 ? 1 : 0);
-      if (found < 2) return;
-      applyParsed(txt);
-    })["catch"](function () {});
-  }
-
-  window.addEventListener("focus", tryClipboardFill);
-  document.addEventListener("visibilitychange", function () {
-    if (!document.hidden) tryClipboardFill();
+  quickBox.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      quickBox.blur();
+    }
   });
-  document.addEventListener("click", function () { clipTried = false; tryClipboardFill(); }, true);
 
   fillSettingsInputs();
   update();
