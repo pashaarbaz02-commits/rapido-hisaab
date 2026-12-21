@@ -715,6 +715,9 @@
     if (f > 0) el.fare.value = f;
     update();
 
+    /* numbers mil gaye - keyboard band kar do */
+    if (document.activeElement === quickBox) quickBox.blur();
+
     var bits = [];
     if (p > 0) bits.push("Pickup " + p);
     if (t > 0) bits.push("Trip " + t);
