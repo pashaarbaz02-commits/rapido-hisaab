@@ -271,8 +271,8 @@
 
     <section class="card">
       <label class="qlabel" for="quickBox">Jaldi bharo - pickup, trip, fare</label>
-      <input id="quickBox" class="quick" type="text" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="1.2 5.6 78">
-      <p class="qhint">Teeno number space se likho. Ya notification paste karo.</p>
+      <input id="quickBox" class="quick" type="text" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="1.11.625">
+      <p class="qhint">pickup.trip.fare aise likho, jaise <b>1.11.625</b> = 1.1 km, 1.6 km, ₹25</p>
       <textarea id="pasteBox" rows="2"></textarea>
       <div class="pasterow">
         <button type="button" class="pastebtn" id="pasteBtn">📋 Clipboard se paste karo</button>
@@ -672,12 +672,47 @@
   var quickBox = $("quickBox");
 
   function applyQuick(text) {
-    var parts = String(text || "").trim().split(/[\s,;\/]+/).filter(function (x) { return x.length; });
-    if (parts.length < 2) return;
-    var nums = parts.map(function (x) { return toNum(x); });
-    var p = 0, t = 0, f = 0;
-    if (parts.length >= 3) { p = nums[0]; t = nums[1]; f = nums[2]; }
-    else { t = nums[0]; f = nums[1]; }
+    var raw = String(text || "").trim();
+    if (!raw) return;
+
+    var p = 0, t = 0, f = 0, ok = false;
+
+    /* mode 1: numbers separated by space / comma / slash / x */
+    var spaced = raw.split(/[\s,;\/|x]+/).filter(function (x) { return x.length; });
+    if (spaced.length >= 2) {
+      var nums = spaced.map(function (x) { return toNum(x); });
+      if (spaced.length >= 3) { p = nums[0]; t = nums[1]; f = nums[2]; }
+      else { t = nums[0]; f = nums[1]; }
+      ok = (t > 0 || p > 0) && f > 0;
+    }
+
+    /* mode 2: typed straight through with dots, e.g. 1.11.625 = 1.1 / 1.6 / 25.
+       Distances carry exactly one decimal digit, so the leftover digits after that
+       decimal digit start the next number. */
+    if (!ok) {
+      var clean = raw.replace(/[^0-9.]/g, "");
+      var g = clean.split(".");
+      if (g.length >= 3 && g[0] && g[1] && g[2]) {
+        var d1, d2, fareStr;
+        var left1 = g[1].slice(1);
+        d1 = g[0] + "." + g[1].charAt(0);
+        if (left1) {
+          if (g[2].charAt(0)) {
+            d2 = left1 + "." + g[2].charAt(0);
+            fareStr = g[2].slice(1) + g.slice(3).join("");
+          }
+        } else if (g.length >= 4 && g[2] && g[3] && g[3].charAt(0)) {
+          d2 = g[2] + "." + g[3].charAt(0);
+          fareStr = g[3].slice(1) + g.slice(4).join("");
+        }
+        if (d1 && d2 && fareStr) {
+          p = toNum(d1); t = toNum(d2); f = toNum(fareStr);
+          ok = p > 0 && t > 0 && f > 0;
+        }
+      }
+    }
+
+    if (!ok) return;
 
     if (p > 0) el.pickup.value = p;
     if (t > 0) el.trip.value = t;
@@ -689,7 +724,753 @@
     if (t > 0) bits.push("Trip " + t);
     if (f > 0) bits.push("\u20b9" + Math.round(f));
     pasteMsg.className = "pastemsg";
-    pasteMsg.textContent = bits.join(" \u00b7 ");
+    pasteMsg.textContent = bits.join(" \u00b7 ") + " - galat ho to neeche sudhar lo";
+  }
+
+  quickBox.addEventListener("input", function () {
+    var v = quickBox.value;
+    if (v && v.trim().length > 1) applyQuick(v);
+  });
+
+  pasteBox.addEventListener("input", function () {
+    var v = pasteBox.value;
+    if (v && v.trim().length > 3) applyParsed(v);
+  });
+
+  pasteBox.addEventListener("paste", function () {
+    var v = pasteBox.value;
+    if (v && v.trim().length > 3) applyParsed(v);
+  });
+
+  pasteBtn.addEventListener("click", function () {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function (txt) {
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<title>Hisaab</title>
+<style>
+  :root{
+    --ink:#0b1220;
+    --ink-soft:#334155;
+    --line:#94a3b8;
+    --line-soft:#cbd5e1;
+    --bg:#eef2f6;
+    --card:#ffffff;
+    --green:#0a7a2f;
+    --green-bg:#e6f6ea;
+    --red:#b3261e;
+    --red-bg:#fdecea;
+    --blue:#0b4fa8;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-size:17px;
+    line-height:1.35;
+    padding-bottom:28px;
+  }
+  .wrap{max-width:520px;margin:0 auto;}
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky;top:0;z-index:5;
+    background:#0b1220;
+    color:#fff;
+    padding:10px 14px 12px;
+    border-bottom:3px solid #f5c518;
+  }
+  .brand{
+    font-size:15px;
+    font-weight:700;
+    letter-spacing:.4px;
+    text-transform:uppercase;
+    color:#f5c518;
+    margin-bottom:6px;
+  }
+  .today{display:flex;gap:10px;}
+  .today-item{
+    flex:1;
+    background:#1c2740;
+    border-radius:12px;
+    padding:8px 10px;
+  }
+  .today .lbl{display:block;font-size:12.5px;color:#c3cee0;font-weight:600;}
+  .today .val{display:block;font-size:24px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;}
+
+  main{padding:12px 12px 0;}
+
+  .card{
+    background:var(--card);
+    border:2px solid var(--line-soft);
+    border-radius:16px;
+    padding:14px;
+    margin-bottom:12px;
+  }
+
+  /* ---------- inputs ---------- */
+  .row2{display:flex;gap:10px;align-items:flex-end;}
+  .row2 > label{flex:1;display:flex;flex-direction:column;justify-content:flex-end;}
+  label{display:block;font-size:15px;font-weight:700;color:var(--ink-soft);}
+  label + label{margin-top:0;}
+  input[type=number]{
+    display:block;
+    width:100%;
+    margin-top:6px;
+    height:58px;
+    border:2px solid var(--line);
+    border-radius:12px;
+    background:#fff;
+    color:var(--ink);
+    font-size:28px;
+    font-weight:800;
+    font-variant-numeric:tabular-nums;
+    text-align:center;
+    padding:0 8px;
+    outline:none;
+  }
+  input[type=number]:focus{border-color:var(--blue);box-shadow:0 0 0 3px #cfe0f8;}
+  input::placeholder{color:#94a3b8;font-weight:600;}
+  .gap{margin-top:12px;}
+  /* hide spinners */
+  input[type=number]::-webkit-outer-spin-button,
+  input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+  input[type=number]{-moz-appearance:textfield;}
+
+
+  /* ---------- quick entry ---------- */
+  .qlabel{display:block;font-size:15px;font-weight:800;color:var(--ink-soft);}
+  input.quick{
+    display:block;width:100%;margin-top:6px;height:62px;
+    border:2px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);
+    font-family:inherit;font-size:26px;font-weight:800;letter-spacing:1px;
+    font-variant-numeric:tabular-nums;text-align:center;padding:0 10px;outline:none;
+  }
+  input.quick:focus{border-color:var(--blue);box-shadow:0 0 0 3px #cfe0f8;}
+  .qhint{margin:7px 0 10px;font-size:13.5px;font-weight:600;color:#64748b;text-align:center;}
+  #pasteBox{display:none !important;}
+
+  /* ---------- paste box ---------- */
+  .pastehead{font-size:15px;font-weight:800;color:var(--ink-soft);margin-bottom:8px;}
+  #pasteBox{
+    display:block;width:100%;min-height:64px;
+    border:2px dashed var(--line);border-radius:12px;
+    background:#f8fafc;color:var(--ink);
+    font-family:inherit;font-size:16px;line-height:1.35;
+    padding:10px;outline:none;resize:vertical;
+  }
+  #pasteBox:focus{border-color:var(--blue);border-style:solid;box-shadow:0 0 0 3px #cfe0f8;background:#fff;}
+  .pasterow{display:block;margin-top:10px;}
+  .pastebtn{
+    display:block;width:100%;
+    border:none;background:var(--blue);color:#fff;
+    font-family:inherit;font-size:17px;font-weight:800;
+    padding:15px 14px;border-radius:12px;cursor:pointer;
+    box-shadow:0 2px 0 #08356f;
+  }
+  .pastebtn:active{background:#e8f0fc;}
+  .pastemsg{display:block;margin-top:8px;font-size:14.5px;font-weight:700;color:var(--green);}
+  .pastemsg:empty{display:none;}
+  .pastemsg.bad{color:var(--red);}
+
+  /* ---------- result ---------- */
+
+  .result{padding:0;overflow:hidden;}
+  .verdict{
+    padding:14px 16px;
+    font-size:26px;
+    font-weight:900;
+    letter-spacing:.5px;
+    text-align:center;
+    color:#fff;
+    background:#64748b;
+  }
+  .verdict.take{background:var(--green);}
+  .verdict.skip{background:var(--red);}
+  .verdict.idle{background:#64748b;font-size:18px;font-weight:700;letter-spacing:0;}
+  .verdict small{display:block;font-size:14px;font-weight:600;letter-spacing:0;opacity:.95;margin-top:3px;}
+
+  .profit{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:10px;
+    padding:10px 16px 4px;
+  }
+  .profit .plabel{font-size:16px;font-weight:700;color:var(--ink-soft);}
+  .profit .pval{
+    font-size:46px;
+    font-weight:900;
+    font-variant-numeric:tabular-nums;
+    color:var(--green);
+    line-height:1;
+  }
+  .profit .pval.neg{color:var(--red);}
+
+  .stats{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:1px;
+    background:var(--line-soft);
+    border-top:2px solid var(--line-soft);
+    margin-top:10px;
+  }
+  .stat{background:#f8fafc;padding:9px 14px;}
+  .stat .sl{display:block;font-size:13px;font-weight:700;color:var(--ink-soft);}
+  .stat .sv{display:block;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ink);}
+  .stat.hi{background:#fff;}
+
+  /* ---------- save button ---------- */
+  .save{
+    display:block;
+    width:100%;
+    min-height:60px;
+    margin-top:10px;
+    border:0;
+    border-radius:14px;
+    background:var(--blue);
+    color:#fff;
+    font-size:19px;
+    font-weight:800;
+    letter-spacing:.3px;
+  }
+  .save:active{background:#093f86;}
+  .save[disabled]{background:#cbd5e1;color:#64748b;}
+
+  /* ---------- settings ---------- */
+  details.card{padding:0;}
+  summary{
+    list-style:none;
+    cursor:pointer;
+    padding:16px;
+    font-size:17px;
+    font-weight:800;
+    color:var(--ink-soft);
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+  }
+  summary::-webkit-details-marker{display:none;}
+  summary::after{content:"▾";font-size:20px;color:var(--line);}
+  details[open] summary::after{content:"▴";}
+  .settings-body{padding:0 14px 16px;border-top:2px solid var(--line-soft);}
+  .settings-body .row2{margin-top:12px;}
+  .settings-body label{font-size:14px;}
+  .settings-body input[type=number]{height:54px;font-size:22px;}
+  .hint{font-size:13px;color:#64748b;margin:10px 0 0;line-height:1.4;}
+
+  /* ---------- log ---------- */
+  .loghead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+  .loghead h2{font-size:17px;margin:0;color:var(--ink-soft);}
+  .clear{
+    border:2px solid var(--line-soft);
+    background:#fff;
+    color:var(--red);
+    font-size:15px;
+    font-weight:800;
+    border-radius:10px;
+    padding:8px 12px;
+    min-height:44px;
+  }
+  ol#logList{list-style:none;margin:0;padding:0;}
+  ol#logList li{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:8px;
+    padding:10px 2px;
+    border-top:1px solid #e2e8f0;
+    font-variant-numeric:tabular-nums;
+  }
+  ol#logList li:first-child{border-top:0;}
+  .lt{font-size:15px;font-weight:700;color:var(--ink-soft);min-width:62px;}
+  .lf{font-size:15px;color:#64748b;}
+  .lp{font-size:19px;font-weight:800;color:var(--green);}
+  .lp.neg{color:var(--red);}
+  .empty{margin:6px 0 0;font-size:15px;color:#64748b;}
+  .foot{text-align:center;font-size:12.5px;color:#7c8aa0;padding:4px 0 10px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="brand">Hisaab</div>
+    <div class="today">
+      <div class="today-item">
+        <span class="lbl">Aaj ka profit</span>
+        <span class="val" id="todayProfit">₹0</span>
+      </div>
+      <div class="today-item">
+        <span class="lbl">Aaj ke km</span>
+        <span class="val" id="todayKm">0 km</span>
+      </div>
+    </div>
+  </div>
+
+  <main>
+
+    <section class="card">
+      <label class="qlabel" for="quickBox">Jaldi bharo - pickup, trip, fare</label>
+      <input id="quickBox" class="quick" type="text" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="1.11.625">
+      <p class="qhint">pickup.trip.fare aise likho, jaise <b>1.11.625</b> = 1.1 km, 1.6 km, ₹25</p>
+      <textarea id="pasteBox" rows="2"></textarea>
+      <div class="pasterow">
+        <button type="button" class="pastebtn" id="pasteBtn">📋 Clipboard se paste karo</button>
+        <span class="pastemsg" id="pasteMsg"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row2">
+        <label for="pickup">Pickup tak km
+          <input id="pickup" type="number" inputmode="decimal" step="0.1" min="0" placeholder="0" autocomplete="off">
+        </label>
+        <label for="trip">Trip km
+          <input id="trip" type="number" inputmode="decimal" step="0.1" min="0" placeholder="0" autocomplete="off">
+        </label>
+      </div>
+      <label class="gap" for="fare">Fare ₹
+        <input id="fare" type="number" inputmode="numeric" step="1" min="0" placeholder="0" autocomplete="off">
+      </label>
+    </section>
+
+    <section class="card result">
+      <div class="verdict idle" id="verdict">Teen number bharo</div>
+      <div class="profit">
+        <span class="plabel">Net profit</span>
+        <span class="pval" id="netProfit">₹0</span>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="sl">Total km</span><span class="sv" id="totalKm">0 km</span></div>
+        <div class="stat"><span class="sl">Petrol kharcha</span><span class="sv" id="petrolCost">₹0</span></div>
+        <div class="stat"><span class="sl">Company cut</span><span class="sv" id="commission">₹0</span></div>
+        <div class="stat hi"><span class="sl">Net ₹ / km</span><span class="sv" id="perKm">₹0</span></div>
+      </div>
+      <div style="padding:10px 14px 12px;">
+        <button class="save" id="saveBtn" disabled>Order save karo</button>
+      </div>
+    </section>
+
+    <details class="card" id="settingsCard">
+      <summary>Settings</summary>
+      <div class="settings-body">
+        <div class="row2">
+          <label for="mileage">Bike mileage km/l
+            <input id="mileage" type="number" inputmode="decimal" step="0.5" min="1" value="45">
+          </label>
+          <label for="price">Petrol ₹/l
+            <input id="price" type="number" inputmode="decimal" step="0.5" min="1" value="106">
+          </label>
+        </div>
+        <div class="row2">
+          <label for="commPct">Company commission %
+            <input id="commPct" type="number" inputmode="decimal" step="1" min="0" max="100" value="20">
+          </label>
+          <label for="otherCost">Doosra kharcha ₹
+            <input id="otherCost" type="number" inputmode="decimal" step="1" min="0" value="0">
+          </label>
+        </div>
+        <label class="gap" for="breakEven">Break-even ₹/km (kam se kam itna hone chahiye)
+          <input id="breakEven" type="number" inputmode="decimal" step="0.5" min="0" value="6">
+        </label>
+        <p class="hint">Ye setting sirf tumhare phone me save hoti hai. Petrol price badle to yahan update karo.</p>
+      </div>
+    </details>
+
+    <section class="card">
+      <div class="loghead">
+        <h2>Aaj ke orders</h2>
+        <button class="clear" id="clearBtn">Clear</button>
+      </div>
+      <ol id="logList"></ol>
+      <p class="empty" id="logEmpty">Abhi koi order save nahi hua.</p>
+    </section>
+
+    <p class="foot">Sab kuch phone me hi rehta hai. Koi login nahi.</p>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var SETTINGS_KEY = "rapidoHisaab.settings.v1";
+  var LOG_KEY = "rapidoHisaab.log.v1";
+
+  var DEFAULTS = { mileage: 45, price: 106, commPct: 20, otherCost: 0, breakEven: 6 };
+
+  /* ---------- pure maths (tested separately) ---------- */
+  function calcOrder(o) {
+    var km = o.pickup + o.trip;
+    var petrol = o.mileage > 0 ? (km / o.mileage) * o.price : 0;
+    var commission = o.fare * (o.commPct / 100);
+    var net = o.fare - commission - petrol - o.otherCost;
+    var perKm = km > 0 ? net / km : 0;
+    return { km: km, petrol: petrol, commission: commission, net: net, perKm: perKm };
+  }
+
+  function roundRupee(n) { return Math.round(n); }
+
+  function rupee(n) {
+    var r = roundRupee(n);
+    return (r < 0 ? "-₹" + Math.abs(r) : "₹" + r);
+  }
+
+  function kmText(n) {
+    var r = Math.round(n * 10) / 10;
+    return (r % 1 === 0 ? r.toFixed(0) : r.toFixed(1)) + " km";
+  }
+
+  function perKmText(n) {
+    /* truncate toward zero so the shown value never overstates profit */
+    var v = Math.trunc(n * 10) / 10;
+    return "₹" + (v < 0 ? "-" + Math.abs(v).toFixed(1) : v.toFixed(1));
+  }
+
+  function dayKey(d) {
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+
+  /* ---------- storage (never throws) ---------- */
+  function readJSON(key, fallback) {
+    try {
+      var raw = window.localStorage.getItem(key);
+      if (!raw) return fallback;
+      var v = JSON.parse(raw);
+      return v == null ? fallback : v;
+    } catch (e) { return fallback; }
+  }
+  function writeJSON(key, value) {
+    try { window.localStorage.setItem(key, JSON.stringify(value)); return true; }
+    catch (e) { return false; }
+  }
+
+  var settings = (function () {
+    var s = readJSON(SETTINGS_KEY, {});
+    var out = {};
+    for (var k in DEFAULTS) {
+      var v = s && typeof s[k] === "number" && isFinite(s[k]) ? s[k] : DEFAULTS[k];
+      out[k] = v;
+    }
+    return out;
+  })();
+
+  var log = (function () {
+    var l = readJSON(LOG_KEY, []);
+    if (!Array.isArray(l)) return [];
+    return l.filter(function (e) {
+      return e && typeof e.t === "number" && typeof e.fare === "number" && typeof e.profit === "number" && typeof e.km === "number";
+    });
+  })();
+
+  /* ---------- dom ---------- */
+  function $(id) { return document.getElementById(id); }
+
+  var el = {
+    pickup: $("pickup"), trip: $("trip"), fare: $("fare"),
+    verdict: $("verdict"), net: $("netProfit"),
+    totalKm: $("totalKm"), petrol: $("petrolCost"), commission: $("commission"), perKm: $("perKm"),
+    save: $("saveBtn"),
+    mileage: $("mileage"), price: $("price"), commPct: $("commPct"), otherCost: $("otherCost"), breakEven: $("breakEven"),
+    todayProfit: $("todayProfit"), todayKm: $("todayKm"),
+    logList: $("logList"), logEmpty: $("logEmpty"), clear: $("clearBtn")
+  };
+
+  function numOf(input) {
+    var v = parseFloat(input.value);
+    return isFinite(v) && v > 0 ? v : 0;
+  }
+
+  var current = null; // last valid calculation
+
+  function update() {
+    var pickup = numOf(el.pickup);
+    var trip = numOf(el.trip);
+    var fare = numOf(el.fare);
+
+    var ready = fare > 0 && (pickup + trip) > 0;
+
+    if (!ready) {
+      current = null;
+      el.verdict.className = "verdict idle";
+      el.verdict.textContent = "Teen number bharo";
+      el.net.textContent = "₹0";
+      el.net.className = "pval";
+      el.totalKm.textContent = "0 km";
+      el.petrol.textContent = "₹0";
+      el.commission.textContent = "₹0";
+      el.perKm.textContent = "₹0";
+      el.save.disabled = true;
+      return;
+    }
+
+    var r = calcOrder({
+      pickup: pickup, trip: trip, fare: fare,
+      mileage: settings.mileage, price: settings.price,
+      commPct: settings.commPct, otherCost: settings.otherCost
+    });
+
+    current = {
+      pickup: pickup, trip: trip, fare: fare,
+      km: r.km, petrol: r.petrol, commission: r.commission,
+      net: r.net, perKm: r.perKm
+    };
+
+    var take = r.perKm >= settings.breakEven;
+
+    el.verdict.className = "verdict " + (take ? "take" : "skip");
+    el.verdict.innerHTML = (take ? "LE LO" : "CHHOD DO") +
+      "<small>" + (take ? "₹" + settings.breakEven + "/km se upar hai" : "₹" + settings.breakEven + "/km se neeche hai") + "</small>";
+
+    el.net.textContent = rupee(r.net);
+    el.net.className = "pval" + (r.net < 0 ? " neg" : "");
+    el.totalKm.textContent = kmText(r.km);
+    el.petrol.textContent = rupee(r.petrol);
+    el.commission.textContent = rupee(r.commission);
+    el.perKm.textContent = perKmText(r.perKm);
+    el.save.disabled = false;
+  }
+
+  /* ---------- log ---------- */
+  function renderLog() {
+    var today = dayKey(new Date());
+    var rows = log.filter(function (e) { return e.day === today; });
+
+    var profit = 0, km = 0;
+    rows.forEach(function (e) { profit += e.profit; km += e.km; });
+
+    el.todayProfit.textContent = rupee(profit);
+    el.todayProfit.style.color = profit < 0 ? "#ff9a94" : "#7ef0a2";
+    el.todayKm.textContent = kmText(km);
+
+    el.logList.innerHTML = "";
+    rows.slice().reverse().forEach(function (e) {
+      var li = document.createElement("li");
+      var t = document.createElement("span");
+      t.className = "lt";
+      t.textContent = e.time || "";
+      var f = document.createElement("span");
+      f.className = "lf";
+      f.textContent = "₹" + Math.round(e.fare) + " · " + kmText(e.km);
+      var p = document.createElement("span");
+      p.className = "lp" + (e.profit < 0 ? " neg" : "");
+      p.textContent = rupee(e.profit);
+      li.appendChild(t); li.appendChild(f); li.appendChild(p);
+      el.logList.appendChild(li);
+    });
+
+    el.logEmpty.style.display = rows.length ? "none" : "block";
+    el.clear.style.display = rows.length ? "inline-block" : "none";
+  }
+
+  function saveOrder() {
+    if (!current) return;
+    var now = new Date();
+    var hh = now.getHours(), mm = now.getMinutes();
+    log.push({
+      t: now.getTime(),
+      day: dayKey(now),
+      time: (hh < 10 ? "0" + hh : hh) + ":" + (mm < 10 ? "0" + mm : mm),
+      fare: Math.round(current.fare),
+      km: Math.round(current.km * 10) / 10,
+      profit: roundRupee(current.net)
+    });
+    writeJSON(LOG_KEY, log);
+    renderLog();
+    el.pickup.value = ""; el.trip.value = ""; el.fare.value = "";
+    update();
+    el.pickup.focus();
+  }
+
+  /* ---------- settings wiring ---------- */
+  function fillSettingsInputs() {
+    el.mileage.value = settings.mileage;
+    el.price.value = settings.price;
+    el.commPct.value = settings.commPct;
+    el.otherCost.value = settings.otherCost;
+    el.breakEven.value = settings.breakEven;
+  }
+
+  function onSettingChange() {
+    var m = parseFloat(el.mileage.value);
+    var p = parseFloat(el.price.value);
+    var c = parseFloat(el.commPct.value);
+    var o = parseFloat(el.otherCost.value);
+    var b = parseFloat(el.breakEven.value);
+
+    if (isFinite(m) && m > 0) settings.mileage = m;
+    if (isFinite(p) && p > 0) settings.price = p;
+    if (isFinite(c) && c >= 0 && c <= 100) settings.commPct = c;
+    if (isFinite(o) && o >= 0) settings.otherCost = o;
+    if (isFinite(b) && b >= 0) settings.breakEven = b;
+
+    writeJSON(SETTINGS_KEY, settings);
+    update();
+  }
+
+  /* ---------- events ---------- */
+  ["pickup", "trip", "fare"].forEach(function (k) {
+    el[k].addEventListener("input", update);
+    el[k].addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); if (!el.save.disabled) saveOrder(); }
+    });
+  });
+  ["mileage", "price", "commPct", "otherCost", "breakEven"].forEach(function (k) {
+    el[k].addEventListener("input", onSettingChange);
+    el[k].addEventListener("change", onSettingChange);
+  });
+
+  el.save.addEventListener("click", saveOrder);
+
+  el.clear.addEventListener("click", function () {
+    if (!window.confirm("Aaj ke saare orders clear kar dun?")) return;
+    var today = dayKey(new Date());
+    log = log.filter(function (e) { return e.day !== today; });
+    writeJSON(LOG_KEY, log);
+    renderLog();
+  });
+
+
+  /* ---------- rapido notification parser ---------- */
+  var pasteBox = $("pasteBox"), pasteBtn = $("pasteBtn"), pasteMsg = $("pasteMsg");
+
+  function toNum(v) {
+    var n = parseFloat(String(v).replace(/,/g, ""));
+    return isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function parseRapido(text) {
+    var t = String(text || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ");
+    var out = { pickup: 0, trip: 0, fare: 0 };
+    var m;
+
+    /* fare: rupee symbol, Rs, INR, or the word fare */
+    m = t.match(/(?:\u20b9|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)/i);
+    if (m) out.fare = toNum(m[1]);
+    if (!out.fare) {
+      m = t.match(/fare[^0-9]{0,16}([\d,]+(?:\.\d+)?)/i);
+      if (m) out.fare = toNum(m[1]);
+    }
+
+    /* "2.1 km away" is always the pickup distance */
+    m = t.match(/([\d.]+)\s*(?:kms?)\s*away/i);
+    if (m) out.pickup = toNum(m[1]);
+
+    /* pickup by keyword */
+    if (!out.pickup) {
+      m = t.match(/pick\s*-?\s*up[^0-9]{0,18}([\d.]+)\s*(?:kms?|kilomet)/i);
+      if (m) out.pickup = toNum(m[1]);
+    }
+
+    /* trip / drop by keyword, but never the "X km away" pickup distance */
+    m = t.match(/(?:trip|drop(?:\s*-?\s*off)?|ride)[^0-9]{0,18}([\d.]+)\s*(?:kms?|kilometre?s?)\b(?!\s*away)/i);
+    if (m) out.trip = toNum(m[1]);
+
+    /* fallback: km numbers in the order they appear */
+    if (!out.pickup || !out.trip) {
+      var kms = [], re = /([\d.]+)\s*(?:kms?|kilometre?s?)\b/gi, k;
+      while ((k = re.exec(t)) !== null) {
+        var v = toNum(k[1]);
+        if (v) kms.push(v);
+      }
+      if (!out.trip && kms.length) out.trip = kms.length >= 2 ? kms[1] : kms[0];
+      if (!out.pickup && kms.length >= 2) out.pickup = kms[0];
+    }
+
+    /* pickup given in metres */
+    if (!out.pickup) {
+      m = t.match(/pick\s*-?\s*up[^0-9]{0,18}([\d.]+)\s*(?:m|mtr|metre|meter)s?\b/i);
+      if (m) out.pickup = Math.round(toNum(m[1]) / 100) / 10;
+    }
+
+    return out;
+  }
+
+  function applyParsed(text) {
+    var p = parseRapido(text);
+    var found = (p.pickup > 0 ? 1 : 0) + (p.trip > 0 ? 1 : 0) + (p.fare > 0 ? 1 : 0);
+
+    if (!found) {
+      pasteMsg.className = "pastemsg bad";
+      pasteMsg.textContent = "Samajh nahi aaya, haath se bharo";
+      return;
+    }
+
+    if (p.pickup > 0) el.pickup.value = p.pickup;
+    if (p.trip > 0) el.trip.value = p.trip;
+    if (p.fare > 0) el.fare.value = p.fare;
+    update();
+
+    var bits = [];
+    if (p.pickup > 0) bits.push("Pickup " + p.pickup + " km");
+    if (p.trip > 0) bits.push("Trip " + p.trip + " km");
+    if (p.fare > 0) bits.push("\u20b9" + Math.round(p.fare));
+    pasteMsg.className = "pastemsg";
+    pasteMsg.textContent = bits.join(" \u00b7 ") + " - check kar lo";
+  }
+
+  var quickBox = $("quickBox");
+
+  function applyQuick(text) {
+    var raw = String(text || "").trim();
+    if (!raw) return;
+
+    var p = 0, t = 0, f = 0, ok = false;
+
+    /* mode 1: numbers separated by space / comma / slash / x */
+    var spaced = raw.split(/[\s,;\/|x]+/).filter(function (x) { return x.length; });
+    if (spaced.length >= 2) {
+      var nums = spaced.map(function (x) { return toNum(x); });
+      if (spaced.length >= 3) { p = nums[0]; t = nums[1]; f = nums[2]; }
+      else { t = nums[0]; f = nums[1]; }
+      ok = (t > 0 || p > 0) && f > 0;
+    }
+
+    /* mode 2: typed straight through with dots, e.g. 1.11.625 = 1.1 / 1.6 / 25.
+       Distances carry exactly one decimal digit, so the leftover digits after that
+       decimal digit start the next number. */
+    if (!ok) {
+      var clean = raw.replace(/[^0-9.]/g, "");
+      var g = clean.split(".");
+      if (g.length >= 3 && g[0] && g[1] && g[2]) {
+        var d1, d2, fareStr;
+        var left1 = g[1].slice(1);
+        d1 = g[0] + "." + g[1].charAt(0);
+        if (left1) {
+          if (g[2].charAt(0)) {
+            d2 = left1 + "." + g[2].charAt(0);
+            fareStr = g[2].slice(1) + g.slice(3).join("");
+          }
+        } else if (g.length >= 4 && g[2] && g[3] && g[3].charAt(0)) {
+          d2 = g[2] + "." + g[3].charAt(0);
+          fareStr = g[3].slice(1) + g.slice(4).join("");
+        }
+        if (d1 && d2 && fareStr) {
+          p = toNum(d1); t = toNum(d2); f = toNum(fareStr);
+          ok = p > 0 && t > 0 && f > 0;
+        }
+      }
+    }
+
+    if (!ok) return;
+
+    if (p > 0) el.pickup.value = p;
+    if (t > 0) el.trip.value = t;
+    if (f > 0) el.fare.value = f;
+    update();
+
+    var bits = [];
+    if (p > 0) bits.push("Pickup " + p);
+    if (t > 0) bits.push("Trip " + t);
+    if (f > 0) bits.push("\u20b9" + Math.round(f));
+    pasteMsg.className = "pastemsg";
+    pasteMsg.textContent = bits.join(" \u00b7 ") + " - galat ho to neeche sudhar lo";
   }
 
   quickBox.addEventListener("input", function () {
