@@ -96,7 +96,32 @@
   input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
   input[type=number]{-moz-appearance:textfield;}
 
+
+  /* ---------- paste box ---------- */
+  .pastehead{font-size:15px;font-weight:800;color:var(--ink-soft);margin-bottom:8px;}
+  #pasteBox{
+    display:block;width:100%;min-height:64px;
+    border:2px dashed var(--line);border-radius:12px;
+    background:#f8fafc;color:var(--ink);
+    font-family:inherit;font-size:16px;line-height:1.35;
+    padding:10px;outline:none;resize:vertical;
+  }
+  #pasteBox:focus{border-color:var(--blue);border-style:solid;box-shadow:0 0 0 3px #cfe0f8;background:#fff;}
+  .pasterow{display:block;margin-top:10px;}
+  .pastebtn{
+    display:block;width:100%;
+    border:none;background:var(--blue);color:#fff;
+    font-family:inherit;font-size:17px;font-weight:800;
+    padding:15px 14px;border-radius:12px;cursor:pointer;
+    box-shadow:0 2px 0 #08356f;
+  }
+  .pastebtn:active{background:#e8f0fc;}
+  .pastemsg{display:block;margin-top:8px;font-size:14.5px;font-weight:700;color:var(--green);}
+  .pastemsg:empty{display:none;}
+  .pastemsg.bad{color:var(--red);}
+
   /* ---------- result ---------- */
+
   .result{padding:0;overflow:hidden;}
   .verdict{
     padding:14px 16px;
@@ -212,12 +237,6 @@
   .empty{margin:6px 0 0;font-size:15px;color:#64748b;}
   .foot{text-align:center;font-size:12.5px;color:#7c8aa0;padding:4px 0 10px;}
 </style>
-<link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Rapido Hisaab">
 </head>
 <body>
 <div class="wrap">
@@ -237,6 +256,16 @@
   </div>
 
   <main>
+
+    <section class="card">
+      <div class="pastehead">Rapido notification paste karo</div>
+      <textarea id="pasteBox" rows="2" placeholder="Yahan paste karo - jaise: Pickup 1.2 km, Trip 5.6 km, Fare ₹78"></textarea>
+      <div class="pasterow">
+        <button type="button" class="pastebtn" id="pasteBtn">📋 Clipboard se paste karo</button>
+        <span class="pastemsg" id="pasteMsg"></span>
+      </div>
+    </section>
+
     <section class="card">
       <div class="row2">
         <label for="pickup">Pickup tak km
@@ -547,12 +576,150 @@
     renderLog();
   });
 
+
+  /* ---------- rapido notification parser ---------- */
+  var pasteBox = $("pasteBox"), pasteBtn = $("pasteBtn"), pasteMsg = $("pasteMsg");
+
+  function toNum(v) {
+    var n = parseFloat(String(v).replace(/,/g, ""));
+    return isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function parseRapido(text) {
+    var t = String(text || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ");
+    var out = { pickup: 0, trip: 0, fare: 0 };
+    var m;
+
+    /* fare: rupee symbol, Rs, INR, or the word fare */
+    m = t.match(/(?:\u20b9|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)/i);
+    if (m) out.fare = toNum(m[1]);
+    if (!out.fare) {
+      m = t.match(/fare[^0-9]{0,16}([\d,]+(?:\.\d+)?)/i);
+      if (m) out.fare = toNum(m[1]);
+    }
+
+    /* "2.1 km away" is always the pickup distance */
+    m = t.match(/([\d.]+)\s*(?:kms?)\s*away/i);
+    if (m) out.pickup = toNum(m[1]);
+
+    /* pickup by keyword */
+    if (!out.pickup) {
+      m = t.match(/pick\s*-?\s*up[^0-9]{0,18}([\d.]+)\s*(?:kms?|kilomet)/i);
+      if (m) out.pickup = toNum(m[1]);
+    }
+
+    /* trip / drop by keyword, but never the "X km away" pickup distance */
+    m = t.match(/(?:trip|drop(?:\s*-?\s*off)?|ride)[^0-9]{0,18}([\d.]+)\s*(?:kms?|kilometre?s?)\b(?!\s*away)/i);
+    if (m) out.trip = toNum(m[1]);
+
+    /* fallback: km numbers in the order they appear */
+    if (!out.pickup || !out.trip) {
+      var kms = [], re = /([\d.]+)\s*(?:kms?|kilometre?s?)\b/gi, k;
+      while ((k = re.exec(t)) !== null) {
+        var v = toNum(k[1]);
+        if (v) kms.push(v);
+      }
+      if (!out.trip && kms.length) out.trip = kms.length >= 2 ? kms[1] : kms[0];
+      if (!out.pickup && kms.length >= 2) out.pickup = kms[0];
+    }
+
+    /* pickup given in metres */
+    if (!out.pickup) {
+      m = t.match(/pick\s*-?\s*up[^0-9]{0,18}([\d.]+)\s*(?:m|mtr|metre|meter)s?\b/i);
+      if (m) out.pickup = Math.round(toNum(m[1]) / 100) / 10;
+    }
+
+    return out;
+  }
+
+  function applyParsed(text) {
+    var p = parseRapido(text);
+    var found = (p.pickup > 0 ? 1 : 0) + (p.trip > 0 ? 1 : 0) + (p.fare > 0 ? 1 : 0);
+
+    if (!found) {
+      pasteMsg.className = "pastemsg bad";
+      pasteMsg.textContent = "Samajh nahi aaya, haath se bharo";
+      return;
+    }
+
+    if (p.pickup > 0) el.pickup.value = p.pickup;
+    if (p.trip > 0) el.trip.value = p.trip;
+    if (p.fare > 0) el.fare.value = p.fare;
+    update();
+
+    var bits = [];
+    if (p.pickup > 0) bits.push("Pickup " + p.pickup + " km");
+    if (p.trip > 0) bits.push("Trip " + p.trip + " km");
+    if (p.fare > 0) bits.push("\u20b9" + Math.round(p.fare));
+    pasteMsg.className = "pastemsg";
+    pasteMsg.textContent = bits.join(" \u00b7 ") + " - check kar lo";
+  }
+
+  pasteBox.addEventListener("input", function () {
+    var v = pasteBox.value;
+    if (v && v.trim().length > 3) applyParsed(v);
+  });
+
+  pasteBox.addEventListener("paste", function () {
+    var v = pasteBox.value;
+    if (v && v.trim().length > 3) applyParsed(v);
+  });
+
+  pasteBtn.addEventListener("click", function () {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function (txt) {
+        if (!txt || !txt.trim()) {
+          pasteMsg.className = "pastemsg bad";
+          pasteMsg.textContent = "Clipboard khali hai";
+          return;
+        }
+        pasteBox.value = txt;
+        applyParsed(txt);
+      })["catch"](function () {
+        pasteMsg.className = "pastemsg bad";
+        pasteMsg.textContent = "Box me long-press karke paste karo";
+      });
+    } else {
+      pasteMsg.className = "pastemsg bad";
+      pasteMsg.textContent = "Box me long-press karke paste karo";
+    }
+  });
+
+  /* ---------- auto-fill from clipboard when the app opens ---------- */
+  var clipTried = false;
+
+  function fieldsEmpty() {
+    return !el.pickup.value && !el.trip.value && !el.fare.value;
+  }
+
+  function tryClipboardFill() {
+    if (clipTried) return;
+    if (!(navigator.clipboard && navigator.clipboard.readText)) return;
+    if (!fieldsEmpty()) { clipTried = true; return; }
+    clipTried = true;
+    navigator.clipboard.readText().then(function (txt) {
+      if (!txt || txt.trim().length < 4) return;
+      if (!fieldsEmpty()) return;
+      var p = parseRapido(txt);
+      var found = (p.pickup > 0 ? 1 : 0) + (p.trip > 0 ? 1 : 0) + (p.fare > 0 ? 1 : 0);
+      if (found < 2) return;
+      pasteBox.value = txt;
+      applyParsed(txt);
+    })["catch"](function () {});
+  }
+
+  window.addEventListener("focus", tryClipboardFill);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) tryClipboardFill();
+  });
+  document.addEventListener("click", function () { clipTried = false; tryClipboardFill(); }, true);
+
   fillSettingsInputs();
   update();
   renderLog();
 
   /* expose for automated checks */
-  window.__rapido = { calcOrder: calcOrder, rupee: rupee, kmText: kmText, perKmText: perKmText, getSettings: function () { return settings; }, getLog: function () { return log; }, update: update };
+  window.__rapido = { calcOrder: calcOrder, parseRapido: parseRapido, rupee: rupee, kmText: kmText, perKmText: perKmText, getSettings: function () { return settings; }, getLog: function () { return log; }, update: update };
 })();
 </script>
 </body>
